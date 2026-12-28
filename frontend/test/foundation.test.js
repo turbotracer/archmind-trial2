@@ -88,6 +88,12 @@ test('browser renders history, calculator, and visible scratchpad in three deskt
     assert.equal(layout.scratchContained, true);
     assert.equal(layout.hasCanvas, false);
     assert.match(await page.locator('.scratch-area').innerText(), /Canvas tools coming soon/);
+
+    const calculator = page.getByRole('region', { name: 'Calculator' });
+    assert.equal(await calculator.getByRole('button').count(), 17);
+    for (const name of ['add', 'subtract', 'multiply', 'divide', 'equals']) {
+      assert.equal(await calculator.getByRole('button', { name, exact: true }).isVisible(), true);
+    }
   } finally {
     await browser?.close();
     await vite.close();
