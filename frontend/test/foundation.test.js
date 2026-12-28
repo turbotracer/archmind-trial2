@@ -87,7 +87,41 @@ test('browser renders history, calculator, and visible scratchpad in three deskt
     assert.equal(layout.scratchVisible, true);
     assert.equal(layout.scratchContained, true);
     assert.equal(layout.hasCanvas, false);
-    assert.match(await page.locator('.scratch-area').innerText(), /Canvas tools coming soon/);
+    for (const name of ['History', 'Calculator', 'Scratchpad']) {
+      assert.equal(await page.getByRole('region', { name }).isVisible(), true);
+    }
+    const scratchpad = page.locator('.scratch-area');
+    assert.equal(await scratchpad.isVisible(), true);
+    assert.equal(await scratchpad.getByText('Canvas tools coming soon', { exact: true }).isVisible(), true);
+
+    await page.setViewportSize({ width: 600, height: 900 });
+    const narrowLayout = await page.locator('.panels').evaluate(element => {
+      const panels = [...element.querySelectorAll(':scope > .panel')];
+      const scratch = element.querySelector('.scratch-area');
+      const scratchRect = scratch.getBoundingClientRect();
+      const scratchStyle = getComputedStyle(scratch);
+      return {
+        columns: getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length,
+        panels: panels.map(panel => {
+          const rect = panel.getBoundingClientRect();
+          return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+        }),
+        scratchVisible: scratchRect.width > 0 && scratchRect.height > 0 &&
+          scratch.getClientRects().length > 0 && scratchStyle.display !== 'none' &&
+          scratchStyle.visibility !== 'hidden' && Number(scratchStyle.opacity) > 0,
+        scratchContained: (() => {
+          const panel = element.querySelector('.scratch-panel').getBoundingClientRect();
+          return scratchRect.left >= panel.left && scratchRect.right <= panel.right &&
+            scratchRect.top >= panel.top && scratchRect.bottom <= panel.bottom;
+        })()
+      };
+    });
+    assert.equal(narrowLayout.columns, 1);
+    assert.ok(narrowLayout.panels.every(panel => panel.width > 0 && panel.height > 0));
+    assert.ok(narrowLayout.panels[0].y < narrowLayout.panels[1].y);
+    assert.ok(narrowLayout.panels[1].y < narrowLayout.panels[2].y);
+    assert.equal(narrowLayout.scratchVisible, true);
+    assert.equal(narrowLayout.scratchContained, true);
 
     const calculator = page.getByRole('region', { name: 'Calculator' });
     assert.equal(await calculator.getByRole('button').count(), 17);
