@@ -55,7 +55,9 @@ test('browser renders history, calculator, and visible scratchpad in three deskt
             label: headingId ? document.getElementById(headingId)?.textContent.trim() : null,
             x: rect.x,
             right: rect.right,
-            width: rect.width
+            y: rect.y,
+            width: rect.width,
+            height: rect.height
           };
         }),
         scratchVisible: (() => {
@@ -65,6 +67,12 @@ test('browser renders history, calculator, and visible scratchpad in three deskt
           return rect.width > 0 && rect.height > 0 && area.getClientRects().length > 0 &&
             style.display !== 'none' && style.visibility !== 'hidden' && Number(style.opacity) > 0;
         })(),
+        scratchContained: (() => {
+          const scratch = element.querySelector('.scratch-panel').getBoundingClientRect();
+          const area = element.querySelector('.scratch-area').getBoundingClientRect();
+          return area.left >= scratch.left && area.right <= scratch.right &&
+            area.top >= scratch.top && area.bottom <= scratch.bottom;
+        })(),
         hasCanvas: Boolean(element.querySelector('canvas'))
       };
     });
@@ -72,9 +80,12 @@ test('browser renders history, calculator, and visible scratchpad in three deskt
     assert.equal(layout.columns, 3);
     assert.deepEqual(layout.panels.map(panel => panel.label), ['History', 'Calculator', 'Scratchpad']);
     assert.ok(layout.panels.every(panel => panel.width > 0));
+    assert.ok(layout.panels.every(panel => panel.height > 0));
+    assert.ok(layout.panels.every(panel => Math.abs(panel.y - layout.panels[0].y) < 1));
     assert.ok(layout.panels[0].right < layout.panels[1].x);
     assert.ok(layout.panels[1].right < layout.panels[2].x);
     assert.equal(layout.scratchVisible, true);
+    assert.equal(layout.scratchContained, true);
     assert.equal(layout.hasCanvas, false);
     assert.match(await page.locator('.scratch-area').innerText(), /Canvas tools coming soon/);
   } finally {
