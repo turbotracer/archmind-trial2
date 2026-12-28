@@ -10,4 +10,4 @@ Apply the initial calculation history schema with `cd backend && npm run migrate
 
 ## Managed QA
 
-Run `docker compose -f compose.qa.yml up --build --abort-on-container-exit --exit-code-from qa-all qa-all`. The one-shot suite runs the tracked backend and frontend tests after PostgreSQL is healthy. QA reports are mounted at `reports/` when test tooling emits them.
+Run `docker compose -f compose.qa.yml up --build --abort-on-container-exit --exit-code-from qa-all qa-all`. The one-shot suite runs the tracked backend and frontend tests, then builds the frontend, after PostgreSQL is healthy. QA reports are written inside the test container at `/archmind-qa/reports/` when test tooling emits them; they are not mounted into the checkout.
