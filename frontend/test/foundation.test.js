@@ -12,6 +12,7 @@ const chromiumPath = process.env.CHROMIUM_PATH || [
 
 test('frontend entry mounts the React application', async () => {
   const source = await readFile(new URL('../src/main.jsx', import.meta.url), 'utf8');
+  assert.match(source, /import React from 'react'/);
   assert.match(source, /import \{ createRoot \} from 'react-dom\/client'/);
   assert.match(source, /from '\.\/CalculatorApp\.jsx'/);
   assert.match(source, /createRoot\(document\.getElementById\('root'\)\)/);
