@@ -8,7 +8,7 @@ function App() {
   const [operator, setOperator] = useState(null);
   const [history, setHistory] = useState([]);
 
-  function press(key) {
+  async function press(key) {
     if (/^[0-9.]$/.test(key)) {
       setDisplay(value => value === '0' && key !== '.' ? key : value + key);
       return;
@@ -17,8 +17,20 @@ function App() {
     if (key !== '=') { setStored(Number(display)); setOperator(key); setDisplay('0'); return; }
     if (stored === null || !operator) return;
     const right = Number(display);
-    const result = operator === '+' ? stored + right : operator === '−' ? stored - right : operator === '×' ? stored * right : right === 0 ? NaN : stored / right;
-    const answer = Number.isFinite(result) ? String(Number(result.toPrecision(10))) : 'Error';
+    const operation = ({ '+': 'add', '−': 'subtract', '×': 'multiply', '÷': 'divide' })[operator];
+    let answer;
+    try {
+      const response = await fetch('/api/calculate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ operand1: stored, operand2: right, operation })
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || 'Calculation failed');
+      answer = String(Number(payload.result.toPrecision(10)));
+    } catch {
+      answer = 'Error';
+    }
     setHistory(items => [`${stored} ${operator} ${right} = ${answer}`, ...items]);
     setDisplay(answer);
     setStored(null);

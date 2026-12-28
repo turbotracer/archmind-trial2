@@ -132,6 +132,17 @@ test('browser renders history, calculator, and visible scratchpad in three deskt
     for (const name of ['add', 'subtract', 'multiply', 'divide', 'equals']) {
       assert.equal(await calculator.getByRole('button', { name, exact: true }).isVisible(), true);
     }
+    let calculationRequest;
+    await page.route('**/api/calculate', async route => {
+      calculationRequest = route.request().postDataJSON();
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ result: 5 }) });
+    });
+    await calculator.getByRole('button', { name: '2', exact: true }).click();
+    await calculator.getByRole('button', { name: 'add', exact: true }).click();
+    await calculator.getByRole('button', { name: '3', exact: true }).click();
+    await calculator.getByRole('button', { name: 'equals', exact: true }).click();
+    assert.deepEqual(calculationRequest, { operand1: 2, operand2: 3, operation: 'add' });
+    assert.equal(await calculator.locator('output').textContent(), '5');
   } finally {
     await browser?.close();
     await vite.close();
