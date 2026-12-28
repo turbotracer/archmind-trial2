@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { createServer } from 'vite';
+import { chromium } from 'playwright-core';
+
+const chromiumPath = process.env.CHROMIUM_PATH || [
+  '/usr/bin/chromium',
+  '/usr/bin/chromium-browser'
+].find(path => existsSync(path));
 
 test('frontend entry mounts the React application', async () => {
   const source = await readFile(new URL('../src/main.jsx', import.meta.url), 'utf8');
@@ -17,12 +25,53 @@ test('frontend manifest provides runnable React development and build commands',
   assert.ok(manifest.dependencies.vite);
 });
 
-test('calculator screen presents history, arithmetic controls, and a scratchpad placeholder', async () => {
-  const source = await readFile(new URL('../src/main.jsx', import.meta.url), 'utf8');
-  assert.match(source, /aria-labelledby="history-title"[\s\S]*?id="history-title">History/);
-  assert.match(source, /aria-labelledby="calculator-title"[\s\S]*?id="calculator-title">Calculator/);
-  assert.match(source, /aria-labelledby="scratch-title"[\s\S]*?id="scratch-title">Scratchpad/);
-  assert.match(source, /Canvas tools coming soon/);
-  assert.match(source, /className="keypad"/);
-  assert.doesNotMatch(source, /<canvas\b|onPointer(?:Down|Move)|onMouse(?:Down|Move)/i);
+test('browser renders history, calculator, and visible scratchpad in three desktop columns', async () => {
+  const vite = await createServer({
+    configFile: false,
+    root: new URL('..', import.meta.url).pathname,
+    server: { host: '127.0.0.1', port: 0, strictPort: true }
+  });
+  let browser;
+  try {
+    await vite.listen();
+    const address = vite.httpServer.address();
+    browser = await chromium.launch({
+      headless: true,
+      ...(chromiumPath ? { executablePath: chromiumPath } : {}),
+      args: ['--no-sandbox']
+    });
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    await page.goto(`http://127.0.0.1:${address.port}`, { waitUntil: 'networkidle' });
+
+    const layout = await page.locator('.panels').evaluate(element => {
+      const panels = [...element.querySelectorAll(':scope > .panel')];
+      return {
+        display: getComputedStyle(element).display,
+        columns: getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length,
+        panels: panels.map(panel => {
+          const rect = panel.getBoundingClientRect();
+          return { label: panel.getAttribute('aria-labelledby'), x: rect.x, width: rect.width };
+        }),
+        scratchVisible: (() => {
+          const area = element.querySelector('.scratch-area');
+          const rect = area.getBoundingClientRect();
+          const style = getComputedStyle(area);
+          return rect.width > 0 && rect.height > 0 && area.getClientRects().length > 0 &&
+            style.display !== 'none' && style.visibility !== 'hidden' && Number(style.opacity) > 0;
+        })(),
+        hasCanvas: Boolean(element.querySelector('canvas'))
+      };
+    });
+    assert.equal(layout.display, 'grid');
+    assert.equal(layout.columns, 3);
+    assert.deepEqual(layout.panels.map(panel => panel.label), ['history-title', 'calculator-title', 'scratch-title']);
+    assert.ok(layout.panels.every(panel => panel.width > 0));
+    assert.ok(layout.panels[0].x < layout.panels[1].x && layout.panels[1].x < layout.panels[2].x);
+    assert.equal(layout.scratchVisible, true);
+    assert.equal(layout.hasCanvas, false);
+    assert.match(await page.locator('.scratch-area').innerText(), /Canvas tools coming soon/);
+  } finally {
+    await browser?.close();
+    await vite.close();
+  }
 });

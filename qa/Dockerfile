@@ -1,4 +1,5 @@
 FROM node:22-alpine
+RUN apk add --no-cache chromium
 WORKDIR /workspace
 COPY backend/package*.json ./backend/
 RUN cd backend && npm install
