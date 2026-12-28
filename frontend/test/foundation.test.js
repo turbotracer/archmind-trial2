@@ -50,7 +50,13 @@ test('browser renders history, calculator, and visible scratchpad in three deskt
         columns: getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length,
         panels: panels.map(panel => {
           const rect = panel.getBoundingClientRect();
-          return { label: panel.getAttribute('aria-labelledby'), x: rect.x, width: rect.width };
+          const headingId = panel.getAttribute('aria-labelledby');
+          return {
+            label: headingId ? document.getElementById(headingId)?.textContent.trim() : null,
+            x: rect.x,
+            right: rect.right,
+            width: rect.width
+          };
         }),
         scratchVisible: (() => {
           const area = element.querySelector('.scratch-area');
@@ -64,9 +70,10 @@ test('browser renders history, calculator, and visible scratchpad in three deskt
     });
     assert.equal(layout.display, 'grid');
     assert.equal(layout.columns, 3);
-    assert.deepEqual(layout.panels.map(panel => panel.label), ['history-title', 'calculator-title', 'scratch-title']);
+    assert.deepEqual(layout.panels.map(panel => panel.label), ['History', 'Calculator', 'Scratchpad']);
     assert.ok(layout.panels.every(panel => panel.width > 0));
-    assert.ok(layout.panels[0].x < layout.panels[1].x && layout.panels[1].x < layout.panels[2].x);
+    assert.ok(layout.panels[0].right < layout.panels[1].x);
+    assert.ok(layout.panels[1].right < layout.panels[2].x);
     assert.equal(layout.scratchVisible, true);
     assert.equal(layout.hasCanvas, false);
     assert.match(await page.locator('.scratch-area').innerText(), /Canvas tools coming soon/);
