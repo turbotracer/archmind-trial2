@@ -1,0 +1,6 @@
+paths:
+  backend/**: [qa-all]
+  frontend/**: [qa-all]
+  compose.qa.yml: [qa-all]
+  qa/**: [qa-all]
+  qa-targets.yml: [qa-all]
