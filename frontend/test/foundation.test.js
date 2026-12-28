@@ -12,7 +12,8 @@ const chromiumPath = process.env.CHROMIUM_PATH || [
 
 test('frontend entry mounts the React application', async () => {
   const source = await readFile(new URL('../src/main.jsx', import.meta.url), 'utf8');
-  assert.match(source, /from 'react'/);
+  assert.match(source, /import \{ createRoot \} from 'react-dom\/client'/);
+  assert.match(source, /from '\.\/CalculatorApp\.jsx'/);
   assert.match(source, /createRoot\(document\.getElementById\('root'\)\)/);
 });
 
@@ -73,7 +74,8 @@ test('browser renders history, calculator, and visible scratchpad in three deskt
           return area.left >= scratch.left && area.right <= scratch.right &&
             area.top >= scratch.top && area.bottom <= scratch.bottom;
         })(),
-        hasCanvas: Boolean(element.querySelector('canvas'))
+        hasCanvas: Boolean(element.querySelector('canvas')),
+        scratchHasControls: Boolean(element.querySelector('.scratch-area button, .scratch-area input, .scratch-area textarea'))
       };
     });
     assert.equal(layout.display, 'grid');
@@ -87,6 +89,7 @@ test('browser renders history, calculator, and visible scratchpad in three deskt
     assert.equal(layout.scratchVisible, true);
     assert.equal(layout.scratchContained, true);
     assert.equal(layout.hasCanvas, false);
+    assert.equal(layout.scratchHasControls, false);
     for (const name of ['History', 'Calculator', 'Scratchpad']) {
       assert.equal(await page.getByRole('region', { name }).isVisible(), true);
     }
