@@ -259,6 +259,57 @@ test('Backspace control removes characters and is a no-op for empty input', asyn
     'Backspace does not submit a calculation');
 });
 
+test('Clear resets input and result while preserving history and allowing a fresh calculation', async () => {
+  const requests = [];
+  const storedHistory = [{ id: '41', expression: '8 + 3', result: '11' }];
+  const calculator = await mountCalculator(async (url, options) => {
+    requests.push({ url, options });
+    if (url === '/api/calculate') {
+      const { left, operator, right } = JSON.parse(options.body);
+      return { ok: true, json: async () => ({ result: left + right }) };
+    }
+    return { ok: true, json: async () => ({ history: requests.some((request) => request.url === '/api/calculate') ? storedHistory : [] }) };
+  });
+  const display = () => calculator.find(calculator.tree, (node) => node.type === 'output');
+  const history = () => calculator.find(calculator.tree, (node) => node.type === 'ol');
+  const clear = calculator.find(calculator.tree, (node) =>
+    node.type === 'button' && node.props['aria-label'] === 'Clear');
+
+  assert.ok(clear, 'a visible Clear control is available');
+  assert.equal(renderedText(clear), 'Clear');
+  calculator.click('1');
+  calculator.click('2');
+  calculator.click('3');
+  calculator.click('Clear');
+  assert.equal(display().children[0], '0', 'Clear resets entered input');
+  assert.equal(requests.filter((request) => request.url === '/api/calculate').length, 0,
+    'clearing input does not submit a calculation');
+
+  calculator.click('8');
+  calculator.click('+');
+  calculator.click('3');
+  await calculator.click('=');
+  assert.equal(display().children[0], '11');
+  assert.ok(history(), 'successful calculation history is displayed');
+
+  calculator.click('Clear');
+  assert.equal(display().children[0], '0', 'Clear resets a displayed result');
+  assert.match(renderedText(history()), /8 \+ 3/);
+  assert.match(renderedText(history()), /11/);
+
+  calculator.click('6');
+  calculator.click('+');
+  calculator.click('7');
+  await calculator.click('=');
+
+  const calculations = requests.filter((request) => request.url === '/api/calculate');
+  assert.equal(calculations.length, 2);
+  assert.equal(calculations[1].options.method, 'POST');
+  assert.deepEqual(JSON.parse(calculations[1].options.body), { left: 6, operator: '+', right: 7 });
+  assert.equal(display().children[0], '13', 'the fresh calculation response is displayed');
+  assert.match(renderedText(history()), /8 \+ 3/, 'clearing did not remove prior history');
+});
+
 test('history fetched on mount renders stored calculations after a page reload', async () => {
   const storedHistory = [{ id: '42', expression: '8 + 3', result: '11', created_at: '2025-01-01T00:00:00.000Z' }];
   const requests = [];
