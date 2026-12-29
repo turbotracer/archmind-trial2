@@ -278,6 +278,7 @@ test('scientific controls display a successful result and clear it after a rejec
   assert.equal(result().children[0], '', 'the rejected calculation does not leave a stale successful result');
   const error = calculator.find(calculator.tree, (node) => node.props.role === 'status');
   assert.match(renderedText(error), /Real-number domain error/);
+  assert.equal(requests.filter((entry) => entry.url === '/api/history').length, 2, 'history refreshes after success but not rejection');
 });
 
 test('reusing scientific history restores its expression and saved angle mode', async () => {
