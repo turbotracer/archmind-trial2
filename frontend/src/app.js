@@ -11,6 +11,22 @@ function CalculatorShell() {
   const [message, setMessage] = React.useState('');
   const [history, setHistory] = React.useState([]);
   const historyRequestId = React.useRef(0);
+  const [theme, setTheme] = React.useState('system');
+  const [systemDark, setSystemDark] = React.useState(false);
+  const themeRef = React.useRef(theme);
+  themeRef.current = theme;
+
+  React.useEffect(() => {
+    const preference = window.matchMedia('(prefers-color-scheme: dark)');
+    setSystemDark(preference.matches);
+    const handlePreferenceChange = (event) => setSystemDark(event.matches);
+    if (preference.addEventListener) preference.addEventListener('change', handlePreferenceChange);
+    else preference.addListener(handlePreferenceChange);
+    return () => {
+      if (preference.removeEventListener) preference.removeEventListener('change', handlePreferenceChange);
+      else preference.removeListener(handlePreferenceChange);
+    };
+  }, []);
 
   async function loadHistory() {
     const response = await fetch('/api/history');
@@ -81,7 +97,9 @@ function CalculatorShell() {
   const labels = ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '0', '.', '=', '+'];
   const operators = { '+': '+', '−': '-', '×': '*', '÷': '/' };
 
-  return h('main', { className: 'workspace' },
+  const activeTheme = theme === 'system' ? (systemDark ? 'night' : 'day') : theme;
+
+  return h('main', { className: 'workspace', 'data-theme': activeTheme },
     h('aside', { className: 'panel history', 'aria-label': 'Calculation history' },
       h('h2', null, 'History'),
       history.length
@@ -90,7 +108,21 @@ function CalculatorShell() {
           h('strong', null, record.result))))
         : h('p', { className: 'empty' }, 'Your calculations will appear here.')),
     h('section', { className: 'panel calculator', 'aria-label': 'Calculator' },
-      h('h1', null, 'Interactive Calculator'),
+      h('div', { className: 'calculator-heading' },
+        h('h1', null, 'Interactive Calculator'),
+        h('label', { className: 'theme-control' },
+          h('span', null, 'Theme'),
+          h('select', {
+            'aria-label': 'Color theme',
+            value: theme,
+            onChange: (event) => {
+              themeRef.current = event.target.value;
+              setTheme(event.target.value);
+            },
+          },
+          h('option', { value: 'day' }, 'Day'),
+          h('option', { value: 'night' }, 'Night'),
+          h('option', { value: 'system' }, 'System')))),
       h('output', { className: 'display', 'aria-label': 'Calculator display' }, display),
       message ? h('p', { role: 'status', className: 'calculation-message' }, message) : null,
       h('div', { className: 'buttons', 'aria-label': 'Basic arithmetic options' },
