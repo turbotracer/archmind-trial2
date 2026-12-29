@@ -15,6 +15,12 @@ function tokenize(expression) {
       index += 1;
       continue;
     }
+    const logarithm = /^log10(?![a-zA-Z0-9])/.exec(expression.slice(index));
+    if (logarithm) {
+      tokens.push({ type: 'name', value: logarithm[0] });
+      index += logarithm[0].length;
+      continue;
+    }
     const number = /^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/.exec(expression.slice(index));
     if (number) {
       const value = Number(number[0]);
