@@ -9,6 +9,9 @@ function CalculatorShell() {
   const [operator, setOperator] = React.useState(null);
   const [startNewValue, setStartNewValue] = React.useState(false);
   const [message, setMessage] = React.useState('');
+  const [expression, setExpression] = React.useState('');
+  const [angleMode, setAngleMode] = React.useState('DEG');
+  const [scientificResult, setScientificResult] = React.useState('');
   const [history, setHistory] = React.useState([]);
   const historyRequestId = React.useRef(0);
   const [theme, setTheme] = React.useState('system');
@@ -94,6 +97,44 @@ function CalculatorShell() {
     }
   }
 
+  function appendExpression(value) {
+    setExpression((current) => `${current}${value}`);
+    setScientificResult('');
+    setMessage('');
+  }
+
+  async function submitScientificCalculation() {
+    setScientificResult('');
+    setMessage('Calculating…');
+    try {
+      const response = await fetch('/api/calculate', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ expression, angleMode }),
+      });
+      const payload = await response.json();
+      if (!response.ok || typeof payload.result !== 'number' || !Number.isFinite(payload.result)) {
+        throw new Error(payload.error || 'Calculation failed');
+      }
+      setScientificResult(String(payload.result));
+      setMessage('');
+      try {
+        await refreshHistory();
+      } catch {
+        // A history refresh failure must not turn a successful calculation into an error.
+      }
+    } catch (error) {
+      setMessage(error.message || 'Unable to calculate. Please try again.');
+    }
+  }
+
+  function reuseHistory(record) {
+    setExpression(record.expression);
+    setAngleMode(record.angle_mode === 'RAD' ? 'RAD' : 'DEG');
+    setScientificResult('');
+    setMessage('');
+  }
+
   function backspace() {
     setDisplay((currentDisplay) => currentDisplay.slice(0, -1));
   }
@@ -108,6 +149,16 @@ function CalculatorShell() {
 
   const labels = ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '0', '.', '=', '+'];
   const operators = { '+': '+', '−': '-', '×': '*', '÷': '/' };
+  const scientificControls = [
+    { label: 'sin', value: 'sin(' }, { label: 'cos', value: 'cos(' }, { label: 'tan', value: 'tan(' },
+    { label: 'asin', value: 'asin(' }, { label: 'acos', value: 'acos(' }, { label: 'atan', value: 'atan(' },
+    { label: 'sqrt', value: 'sqrt(' }, { label: 'abs', value: 'abs(' }, { label: 'ln', value: 'ln(' },
+    { label: 'log10', value: 'log10(' }, { label: 'exp', value: 'exp(' },
+    { label: 'pi', value: 'pi' }, { label: 'π', value: 'π' }, { label: 'e', value: 'e' },
+    { label: '+', value: '+' }, { label: '−', value: '-' }, { label: '×', value: '*' },
+    { label: '÷', value: '/' }, { label: '^', value: '^' }, { label: '(', value: '(' },
+    { label: ')', value: ')' },
+  ];
 
   const activeTheme = theme === 'system' ? (systemDark ? 'night' : 'day') : theme;
 
@@ -116,8 +167,13 @@ function CalculatorShell() {
       h('h2', null, 'History'),
       history.length
         ? h('ol', { className: 'history-list' }, ...history.map((record) => h('li', { key: record.id },
-          h('span', null, record.expression),
-          h('strong', null, record.result))))
+          h('button', {
+            type: 'button',
+            className: 'history-entry',
+            'aria-label': `Reuse ${record.expression}`,
+            onClick: () => reuseHistory(record),
+          },
+          h('span', null, record.expression), h('strong', null, record.result)))))
         : h('p', { className: 'empty' }, 'Your calculations will appear here.')),
     h('section', { className: 'panel calculator', 'aria-label': 'Calculator' },
       h('div', { className: 'calculator-heading' },
@@ -137,6 +193,36 @@ function CalculatorShell() {
           h('option', { value: 'system' }, 'System')))),
       h('output', { className: 'display', 'aria-label': 'Calculator display' }, display),
       message ? h('p', { role: 'status', className: 'calculation-message' }, message) : null,
+      h('section', { className: 'scientific-calculator', 'aria-label': 'Scientific calculation' },
+        h('label', { className: 'expression-control' },
+          h('span', null, 'Scientific expression'),
+          h('input', {
+            type: 'text',
+            'aria-label': 'Scientific expression',
+            value: expression,
+            onChange: (event) => {
+              setExpression(event.target.value);
+              setScientificResult('');
+              setMessage('');
+            },
+          })),
+        h('label', { className: 'angle-control' },
+          h('span', null, 'Angle mode'),
+          h('select', {
+            'aria-label': 'Scientific angle mode',
+            value: angleMode,
+            onChange: (event) => setAngleMode(event.target.value),
+          },
+          h('option', { value: 'DEG' }, 'DEG'), h('option', { value: 'RAD' }, 'RAD'))),
+        h('div', { className: 'scientific-buttons', 'aria-label': 'Scientific operations' },
+          ...scientificControls.map((control) => h('button', {
+            type: 'button',
+            key: control.label,
+            'aria-label': `Insert ${control.label}`,
+            onClick: () => appendExpression(control.value),
+          }, control.label)),
+          h('button', { type: 'button', 'aria-label': 'Calculate scientific', onClick: submitScientificCalculation }, 'Calculate')),
+        h('output', { className: 'scientific-result', 'aria-label': 'Scientific result' }, scientificResult)),
       h('div', { className: 'buttons', 'aria-label': 'Basic arithmetic options' },
         ...labels.map((label) => h('button', {
           type: 'button',

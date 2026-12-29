@@ -239,6 +239,71 @@ test('calculator controls submit operands and display the backend response', asy
   assert.match(renderedText(historyList), /11/);
 });
 
+test('scientific controls submit an expression and display the backend result', async () => {
+  const requests = [];
+  const calculator = await mountCalculator(async (url, options) => {
+    requests.push({ url, options });
+    return url === '/api/history'
+      ? { ok: true, json: async () => ({ history: [] }) }
+      : { ok: true, json: async () => ({ result: 0.5 }) };
+  });
+  const expressionInput = () => calculator.find(calculator.tree, (node) =>
+    node.type === 'input' && node.props['aria-label'] === 'Scientific expression');
+  const angleMode = () => calculator.find(calculator.tree, (node) =>
+    node.type === 'select' && node.props['aria-label'] === 'Scientific angle mode');
+
+  assert.ok(expressionInput(), 'an editable scientific expression field is available');
+  calculator.click('Insert sin');
+  assert.equal(expressionInput().props.value, 'sin(');
+  expressionInput().props.onChange({ target: { value: 'sin(pi/6)' } });
+  angleMode().props.onChange({ target: { value: 'RAD' } });
+  assert.equal(angleMode().props.value, 'RAD');
+  await calculator.click('Calculate scientific');
+
+  const request = requests.find((entry) => entry.url === '/api/calculate');
+  assert.equal(request.options.method, 'POST');
+  assert.deepEqual(JSON.parse(request.options.body), { expression: 'sin(pi/6)', angleMode: 'RAD' });
+  const result = calculator.find(calculator.tree, (node) => node.props['aria-label'] === 'Scientific result');
+  assert.equal(result.children[0], '0.5');
+});
+
+test('reusing scientific history restores its expression and saved angle mode', async () => {
+  const requests = [];
+  const saved = { id: '92', expression: 'sin(pi/6)', result: '0.5', angle_mode: 'RAD' };
+  const calculator = await mountCalculator(async (url, options) => {
+    requests.push({ url, options });
+    return url === '/api/history'
+      ? { ok: true, json: async () => ({ history: [saved] }) }
+      : { ok: true, json: async () => ({ result: 0.5 }) };
+  });
+  const expressionInput = () => calculator.find(calculator.tree, (node) =>
+    node.type === 'input' && node.props['aria-label'] === 'Scientific expression');
+  const angleMode = () => calculator.find(calculator.tree, (node) =>
+    node.type === 'select' && node.props['aria-label'] === 'Scientific angle mode');
+
+  calculator.click('Reuse sin(pi/6)');
+  assert.equal(expressionInput().props.value, saved.expression);
+  assert.equal(angleMode().props.value, 'RAD');
+  await calculator.click('Calculate scientific');
+  const request = requests.find((entry) => entry.url === '/api/calculate');
+  assert.deepEqual(JSON.parse(request.options.body), { expression: saved.expression, angleMode: 'RAD' });
+});
+
+test('rejected scientific calculations show the backend error and no result', async () => {
+  const calculator = await mountCalculator(async (url) => (url === '/api/history'
+    ? { ok: true, json: async () => ({ history: [] }) }
+    : { ok: false, json: async () => ({ error: 'Real-number domain error' }) }));
+  const expressionInput = calculator.find(calculator.tree, (node) =>
+    node.type === 'input' && node.props['aria-label'] === 'Scientific expression');
+  expressionInput.props.onChange({ target: { value: 'sqrt(-1)' } });
+  await calculator.click('Calculate scientific');
+
+  const result = calculator.find(calculator.tree, (node) => node.props['aria-label'] === 'Scientific result');
+  const error = calculator.find(calculator.tree, (node) => node.props.role === 'status');
+  assert.equal(result.children[0], '', 'a rejected request does not show a numeric result');
+  assert.match(renderedText(error), /Real-number domain error/);
+});
+
 test('Backspace control removes characters and is a no-op for empty input', async () => {
   const requests = [];
   const calculator = await mountCalculator(async (url, options) => {
