@@ -65,6 +65,14 @@ test('renders three ordered vertical panels with their assigned roles', async ()
   const gridColumns = workspaceRule[1].match(/grid-template-columns:\s*([^;]+);/);
   assert.ok(gridColumns, 'workspace defines grid columns');
   assert.equal((gridColumns[1].match(/minmax\(/g) || []).length, 3, 'desktop layout defines three columns');
+  const panelRule = styles.match(/\.panel\s*\{([^}]*)\}/);
+  assert.ok(panelRule, 'all three panels share a panel styling rule');
+  assert.match(panelRule[1], /padding:\s*24px;/, 'panels share consistent interior padding');
+  assert.match(panelRule[1], /border-radius:\s*16px;/, 'panels share consistent corners');
+  assert.match(workspaceRule[1], /gap:\s*20px;/, 'panels have consistent separation');
+  assert.match(workspaceRule[1], /padding:\s*28px;/, 'workspace has outer spacing');
+  assert.match(styles, /\.calculator\s*\{[^}]*gap:\s*18px;/, 'calculator controls have consistent spacing');
+  assert.match(styles, /\.history-list\s*\{[^}]*gap:\s*12px;/, 'history entries have consistent spacing');
 });
 
 test('offers Day, Night, and System themes with visibly selected modes', async () => {
