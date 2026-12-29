@@ -115,7 +115,9 @@ test('rejected scientific API requests return specific errors and do not create 
   for (const [expression, message] of cases) {
     const response = await postCalculation({ expression });
     assert.equal(response.status, 400, expression);
-    assert.match((await response.json()).error, message, expression);
+    const payload = await response.json();
+    assert.match(payload.error, message, expression);
+    assert.equal('result' in payload, false, `${expression} must not return a result`);
   }
   const { rows } = await pool.query(
     'SELECT expression FROM calculation_history WHERE expression = ANY($1::text[])',
