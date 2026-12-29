@@ -105,6 +105,11 @@ async function mountCalculator(fetchImpl) {
         render();
       }];
     },
+    useRef(initial) {
+      const index = cursor++;
+      if (!(index in state)) state[index] = { current: initial };
+      return state[index];
+    },
     useEffect(effect) {
       effects.push(effect);
     },
@@ -196,6 +201,41 @@ test('history fetched on mount renders stored calculations after a page reload',
   assert.match(renderedText(reloadedList), /8 \+ 3/);
   assert.match(renderedText(reloadedList), /11/);
   assert.deepEqual(requests, ['/api/history', '/api/history']);
+});
+
+test('a late mount history response cannot replace newer post-calculation history', async () => {
+  const pendingHistory = [];
+  const calculator = await mountCalculator(async (url) => {
+    if (url === '/api/history') {
+      return new Promise((resolve) => pendingHistory.push(resolve));
+    }
+    return { ok: true, json: async () => ({ result: 11 }) };
+  });
+  assert.equal(pendingHistory.length, 1, 'the mount history request is still pending');
+
+  calculator.click('8');
+  calculator.click('+');
+  calculator.click('3');
+  const calculation = calculator.click('=');
+  for (let attempt = 0; pendingHistory.length < 2 && attempt < 10; attempt += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.equal(pendingHistory.length, 2, 'calculation starts a second history request');
+
+  pendingHistory[1]({ ok: true, json: async () => ({ history: [
+    { id: 'new', expression: '8 + 3', result: '11' },
+  ] }) });
+  await calculation;
+  pendingHistory[0]({ ok: true, json: async () => ({ history: [
+    { id: 'old', expression: '2 + 2', result: '4' },
+  ] }) });
+  await new Promise((resolve) => setImmediate(resolve));
+
+  const historyList = calculator.find(calculator.tree, (node) => node.type === 'ol');
+  assert.ok(historyList);
+  assert.match(renderedText(historyList), /8 \+ 3/);
+  assert.match(renderedText(historyList), /11/);
+  assert.doesNotMatch(renderedText(historyList), /2 \+ 2|4/);
 });
 
 test('frontend forwards calculator API requests to the configured backend', async () => {

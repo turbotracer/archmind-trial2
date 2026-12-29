@@ -10,6 +10,7 @@ function CalculatorShell() {
   const [startNewValue, setStartNewValue] = React.useState(false);
   const [message, setMessage] = React.useState('');
   const [history, setHistory] = React.useState([]);
+  const historyRequestId = React.useRef(0);
 
   async function loadHistory() {
     const response = await fetch('/api/history');
@@ -19,16 +20,16 @@ function CalculatorShell() {
     return payload.history;
   }
 
+  function refreshHistory() {
+    const requestId = ++historyRequestId.current;
+    return loadHistory().then((records) => {
+      if (requestId === historyRequestId.current) setHistory(records);
+    });
+  }
+
   React.useEffect(() => {
-    let active = true;
-    loadHistory()
-      .then((records) => {
-        if (active) setHistory(records);
-      })
-      .catch(() => {
-        if (active) setHistory([]);
-      });
-    return () => { active = false; };
+    refreshHistory().catch(() => {});
+    return () => { historyRequestId.current += 1; };
   }, []);
 
   function enterDigit(label) {
@@ -68,7 +69,7 @@ function CalculatorShell() {
       setStartNewValue(true);
       setMessage('');
       try {
-        setHistory(await loadHistory());
+        await refreshHistory();
       } catch {
         // A history refresh failure must not turn a successful calculation into an error.
       }
