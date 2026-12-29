@@ -289,19 +289,47 @@ test('reusing scientific history restores its expression and saved angle mode', 
   assert.deepEqual(JSON.parse(request.options.body), { expression: saved.expression, angleMode: 'RAD' });
 });
 
-test('rejected scientific calculations show the backend error and no result', async () => {
-  const calculator = await mountCalculator(async (url) => (url === '/api/history'
-    ? { ok: true, json: async () => ({ history: [] }) }
-    : { ok: false, json: async () => ({ error: 'Real-number domain error' }) }));
-  const expressionInput = calculator.find(calculator.tree, (node) =>
+test('rejected scientific calculations clear stale results and leave history unchanged', async () => {
+  const requests = [];
+  const storedHistory = [];
+  const errors = new Map([
+    ['2+', 'Invalid expression syntax'],
+    ['1/0', 'Cannot divide by zero'],
+    ['sqrt(-1)', 'Real-number domain error'],
+    ['exp(1000)', 'Calculation result is not finite'],
+  ]);
+  const calculator = await mountCalculator(async (url, options) => {
+    requests.push({ url, options });
+    if (url === '/api/history') return { ok: true, json: async () => ({ history: storedHistory }) };
+    const { expression } = JSON.parse(options.body);
+    if (errors.has(expression)) {
+      return { ok: false, json: async () => ({ error: errors.get(expression) }) };
+    }
+    storedHistory.push({ id: 'success', expression, result: '0.5', angle_mode: 'DEG' });
+    return { ok: true, json: async () => ({ result: 0.5 }) };
+  });
+  const expressionInput = () => calculator.find(calculator.tree, (node) =>
     node.type === 'input' && node.props['aria-label'] === 'Scientific expression');
-  expressionInput.props.onChange({ target: { value: 'sqrt(-1)' } });
-  await calculator.click('Calculate scientific');
+  const result = () => calculator.find(calculator.tree, (node) => node.props['aria-label'] === 'Scientific result');
 
-  const result = calculator.find(calculator.tree, (node) => node.props['aria-label'] === 'Scientific result');
-  const error = calculator.find(calculator.tree, (node) => node.props.role === 'status');
-  assert.equal(result.children[0], '', 'a rejected request does not show a numeric result');
-  assert.match(renderedText(error), /Real-number domain error/);
+  expressionInput().props.onChange({ target: { value: 'sin(30)' } });
+  await calculator.click('Calculate scientific');
+  assert.equal(result().children[0], '0.5', 'a successful calculation displays its result');
+
+  for (const [expression, expectedError] of errors) {
+    expressionInput().props.onChange({ target: { value: expression } });
+    await calculator.click('Calculate scientific');
+
+    const error = calculator.find(calculator.tree, (node) => node.props.role === 'status');
+    assert.equal(result().children[0], '', `${expression} does not leave a stale result`);
+    assert.match(renderedText(error), new RegExp(expectedError));
+    const historyList = calculator.find(calculator.tree, (node) => node.type === 'ol');
+    assert.match(renderedText(historyList), /sin\(30\)/);
+    assert.doesNotMatch(renderedText(historyList), new RegExp(expression.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  }
+
+  assert.equal(requests.filter((request) => request.url === '/api/history').length, 2,
+    'rejected calculations do not refresh or create history entries');
 });
 
 test('ignores delayed scientific responses after expression or angle mode changes', async () => {
