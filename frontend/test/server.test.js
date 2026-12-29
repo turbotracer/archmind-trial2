@@ -1,8 +1,10 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const http = require('node:http');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
+const { runInNewContext } = require('node:vm');
 const { after, before, test } = require('node:test');
 const { createServer } = require('../server');
 
@@ -80,4 +82,98 @@ test('keeps the scratch pad reserved without canvas or handwriting interaction',
 test('provides a frontend health response and rejects unknown paths', async () => {
   assert.equal((await fetch(`${baseUrl}/healthz`)).status, 200);
   assert.equal((await fetch(`${baseUrl}/missing`)).status, 404);
+});
+
+test('calculator controls submit operands and display the backend response', async () => {
+  const source = readFileSync(path.join(__dirname, '../src/app.js'), 'utf8')
+    .replace(/^import .*;\n/gm, '')
+    .replace('createRoot(document.getElementById(\'root\')).render(h(CalculatorShell));',
+      'globalThis.CalculatorShell = CalculatorShell;');
+  const state = [];
+  let cursor = 0;
+  let tree;
+  let component;
+  const requests = [];
+  const render = () => {
+    cursor = 0;
+    tree = component();
+  };
+  const React = {
+    createElement(type, props, ...children) {
+      return { type, props: props || {}, children };
+    },
+    useState(initial) {
+      const index = cursor++;
+      if (!(index in state)) state[index] = initial;
+      return [state[index], (next) => {
+        state[index] = typeof next === 'function' ? next(state[index]) : next;
+        render();
+      }];
+    },
+  };
+  const context = {
+    React,
+    fetch: async (url, options) => {
+      requests.push({ url, options });
+      return { ok: true, json: async () => ({ result: 11 }) };
+    },
+  };
+  runInNewContext(source, context);
+  component = context.CalculatorShell;
+  render();
+
+  const find = (node, predicate) => {
+    if (!node || typeof node !== 'object') return null;
+    if (predicate(node)) return node;
+    for (const child of node.children || []) {
+      const found = find(child, predicate);
+      if (found) return found;
+    }
+    return null;
+  };
+  const click = (label) => {
+    const button = find(tree, (node) => node.type === 'button' && node.props['aria-label'] === label);
+    assert.ok(button, `button ${label} is present`);
+    return button.props.onClick();
+  };
+
+  click('8');
+  click('+');
+  click('3');
+  await click('=');
+
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, '/api/calculate');
+  assert.deepEqual(JSON.parse(requests[0].options.body), { left: 8, operator: '+', right: 3 });
+  const output = find(tree, (node) => node.type === 'output');
+  assert.equal(output.children[0], '11');
+});
+
+test('frontend forwards calculator API requests to the configured backend', async () => {
+  let receivedBody = '';
+  const backend = http.createServer((request, response) => {
+    request.setEncoding('utf8');
+    request.on('data', (chunk) => { receivedBody += chunk; });
+    request.on('end', () => {
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(JSON.stringify({ result: 11 }));
+    });
+  });
+  await new Promise((resolve) => backend.listen(0, '127.0.0.1', resolve));
+  const previousBackendUrl = process.env.BACKEND_URL;
+  process.env.BACKEND_URL = `http://127.0.0.1:${backend.address().port}`;
+  try {
+    const response = await fetch(`${baseUrl}/api/calculate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ left: 8, operator: '+', right: 3 }),
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { result: 11 });
+    assert.deepEqual(JSON.parse(receivedBody), { left: 8, operator: '+', right: 3 });
+  } finally {
+    if (previousBackendUrl === undefined) delete process.env.BACKEND_URL;
+    else process.env.BACKEND_URL = previousBackendUrl;
+    await new Promise((resolve, reject) => backend.close((error) => error ? reject(error) : resolve()));
+  }
 });

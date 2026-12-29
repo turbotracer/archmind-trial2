@@ -4,16 +4,75 @@ import { createRoot } from 'react-dom/client';
 const h = React.createElement;
 
 function CalculatorShell() {
+  const [display, setDisplay] = React.useState('0');
+  const [storedValue, setStoredValue] = React.useState(null);
+  const [operator, setOperator] = React.useState(null);
+  const [startNewValue, setStartNewValue] = React.useState(false);
+  const [message, setMessage] = React.useState('');
+
+  function enterDigit(label) {
+    if (startNewValue) {
+      setDisplay(label === '.' ? '0.' : label);
+    } else if (label === '.') {
+      if (!display.includes('.')) setDisplay(`${display}.`);
+    } else {
+      setDisplay(display === '0' ? label : `${display}${label}`);
+    }
+    setStartNewValue(false);
+  }
+
+  function chooseOperator(nextOperator) {
+    if (operator === null) setStoredValue(Number(display));
+    setOperator(nextOperator);
+    setStartNewValue(true);
+    setMessage('');
+  }
+
+  async function submitCalculation() {
+    if (storedValue === null || operator === null) return;
+    setMessage('Calculating…');
+    try {
+      const response = await fetch('/api/calculate', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ left: storedValue, operator, right: Number(display) }),
+      });
+      const payload = await response.json();
+      if (!response.ok || typeof payload.result !== 'number') {
+        throw new Error(payload.error || 'Calculation failed');
+      }
+      setDisplay(String(payload.result));
+      setStoredValue(null);
+      setOperator(null);
+      setStartNewValue(true);
+      setMessage('');
+    } catch {
+      setMessage('Unable to calculate. Please try again.');
+    }
+  }
+
+  const labels = ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '0', '.', '=', '+'];
+  const operators = { '+': '+', '−': '-', '×': '*', '÷': '/' };
+
   return h('main', { className: 'workspace' },
     h('aside', { className: 'panel history', 'aria-label': 'Calculation history' },
       h('h2', null, 'History'),
       h('p', { className: 'empty' }, 'Your calculations will appear here.')),
     h('section', { className: 'panel calculator', 'aria-label': 'Calculator' },
       h('h1', null, 'Interactive Calculator'),
-      h('output', { className: 'display', 'aria-label': 'Calculator display' }, '0'),
+      h('output', { className: 'display', 'aria-label': 'Calculator display' }, display),
+      message ? h('p', { role: 'status', className: 'calculation-message' }, message) : null,
       h('div', { className: 'buttons', 'aria-label': 'Basic arithmetic options' },
-        ...['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '0', '.', '=', '+'].map((label) =>
-          h('button', { type: 'button', key: label, 'aria-label': label }, label)))),
+        ...labels.map((label) => h('button', {
+          type: 'button',
+          key: label,
+          'aria-label': label,
+          onClick: label === '='
+            ? submitCalculation
+            : Object.hasOwn(operators, label)
+              ? () => chooseOperator(operators[label])
+              : () => enterDigit(label),
+        }, label)))),
     h('aside', { className: 'panel scratch', 'aria-label': 'Scratch pad' },
       h('h2', null, 'Scratch pad'),
       h('p', { className: 'empty' }, 'Canvas input is not enabled yet.')));

@@ -10,6 +10,23 @@ const contentTypes = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascr
 function createServer() {
   return http.createServer((request, response) => {
     const pathname = new URL(request.url, 'http://localhost').pathname;
+    if (request.method === 'POST' && pathname === '/api/calculate') {
+      const backend = process.env.BACKEND_URL || 'http://backend:3000';
+      const target = new URL(pathname, backend);
+      const upstream = http.request(target, {
+        method: request.method,
+        headers: { 'content-type': request.headers['content-type'] || 'application/json' },
+      }, (upstreamResponse) => {
+        response.writeHead(upstreamResponse.statusCode || 502, upstreamResponse.headers);
+        upstreamResponse.pipe(response);
+      });
+      upstream.on('error', () => {
+        if (!response.headersSent) response.writeHead(502, { 'content-type': 'application/json' });
+        response.end(JSON.stringify({ error: 'Calculation service unavailable' }));
+      });
+      request.pipe(upstream);
+      return;
+    }
     if (pathname === '/healthz') {
       response.writeHead(200, { 'content-type': 'application/json' });
       response.end(JSON.stringify({ status: 'ok' }));
