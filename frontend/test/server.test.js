@@ -67,6 +67,45 @@ test('renders three ordered vertical panels with their assigned roles', async ()
   assert.equal((gridColumns[1].match(/minmax\(/g) || []).length, 3, 'desktop layout defines three columns');
 });
 
+test('offers Day, Night, and System themes with visibly selected modes', async () => {
+  const calculator = await mountCalculator(async () => ({ ok: true, json: async () => ({ history: [] }) }));
+  const themeSelect = () => calculator.find(calculator.tree, (node) => node.type === 'select');
+  const workspace = () => calculator.find(calculator.tree, (node) => node.type === 'main');
+
+  assert.equal(themeSelect().props['aria-label'], 'Color theme');
+  assert.deepEqual(themeSelect().children.map((option) => option.props.value), ['day', 'night', 'system']);
+  assert.equal(themeSelect().props.value, 'system');
+  assert.equal(workspace().props['data-theme'], 'day');
+  themeSelect().props.onChange({ target: { value: 'day' } });
+  assert.equal(workspace().props['data-theme'], 'day');
+  themeSelect().props.onChange({ target: { value: 'night' } });
+  assert.equal(themeSelect().props.value, 'night');
+  assert.equal(workspace().props['data-theme'], 'night');
+  themeSelect().props.onChange({ target: { value: 'system' } });
+  assert.equal(workspace().props['data-theme'], 'day');
+
+  const styles = await (await fetch(`${baseUrl}/src/styles.css`)).text();
+  assert.match(styles, /\.workspace\[data-theme="night"\]/);
+  assert.match(styles, /@media \(max-width: 900px\)/);
+  assert.match(styles, /@media \(max-width: 640px\)/);
+});
+
+test('System theme follows operating-system preference changes', async () => {
+  const calculator = await mountCalculator(async () => ({ ok: true, json: async () => ({ history: [] }) }));
+  const themeSelect = () => calculator.find(calculator.tree, (node) => node.type === 'select');
+  const workspace = () => calculator.find(calculator.tree, (node) => node.type === 'main');
+
+  assert.equal(workspace().props['data-theme'], 'day');
+  calculator.setSystemDark(true);
+  assert.equal(workspace().props['data-theme'], 'night');
+  themeSelect().props.onChange({ target: { value: 'day' } });
+  calculator.setSystemDark(false);
+  assert.equal(workspace().props['data-theme'], 'day', 'explicit Day is not overridden by system changes');
+  themeSelect().props.onChange({ target: { value: 'system' } });
+  calculator.setSystemDark(true);
+  assert.equal(workspace().props['data-theme'], 'night');
+});
+
 test('keeps the scratch pad reserved without canvas or handwriting interaction', async () => {
   const appResponse = await fetch(`${baseUrl}/src/app.js`);
   const app = await appResponse.text();
@@ -79,7 +118,7 @@ test('keeps the scratch pad reserved without canvas or handwriting interaction',
   assert.doesNotMatch(scratchPanel, /\b(?:on(?:Pointer|Mouse|Touch)\w*|getContext|toDataURL|handwriting|recognition|recognize)\b/i);
 });
 
-async function mountCalculator(fetchImpl) {
+async function mountCalculator(fetchImpl, systemDark = false) {
   const source = readFileSync(path.join(__dirname, '../src/app.js'), 'utf8')
     .replace(/^import .*;\n/gm, '')
     .replace('createRoot(document.getElementById(\'root\')).render(h(CalculatorShell));',
@@ -114,12 +153,22 @@ async function mountCalculator(fetchImpl) {
       effects.push(effect);
     },
   };
-  const context = { React, fetch: fetchImpl };
+  const listeners = new Set();
+  const media = {
+    matches: Boolean(systemDark),
+    addEventListener: (eventName, listener) => listeners.add(listener),
+    removeEventListener: (eventName, listener) => listeners.delete(listener),
+  };
+  const context = { React, fetch: fetchImpl, window: { matchMedia: () => media } };
   runInNewContext(source, context);
   component = context.CalculatorShell;
   render();
   effects.forEach((effect) => effect());
   await new Promise((resolve) => setImmediate(resolve));
+  const setSystemDark = (dark) => {
+    media.matches = dark;
+    for (const listener of listeners) listener({ matches: dark });
+  };
 
   const find = (node, predicate) => {
     if (!node || typeof node !== 'object') return null;
@@ -135,7 +184,7 @@ async function mountCalculator(fetchImpl) {
     assert.ok(button, `button ${label} is present`);
     return button.props.onClick();
   };
-  return { click, find, get tree() { return tree; } };
+  return { click, find, setSystemDark, get tree() { return tree; } };
 }
 
 function renderedText(node) {
