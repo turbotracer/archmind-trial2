@@ -1,6 +1,7 @@
 'use strict';
 
 const http = require('node:http');
+const { evaluateExpression } = require('./scientific');
 
 function calculate(left, operator, right) {
   if (typeof left !== 'number' || !Number.isFinite(left)
@@ -39,7 +40,7 @@ function createServer(pool) {
     if (request.method === 'GET' && pathname === '/api/history') {
       try {
         const { rows } = await pool.query(
-          'SELECT id, expression, result, created_at FROM calculation_history ORDER BY created_at DESC, id DESC LIMIT 100',
+          'SELECT id, expression, result, angle_mode, created_at FROM calculation_history ORDER BY created_at DESC, id DESC LIMIT 100',
         );
         response.writeHead(200, { 'content-type': 'application/json' });
         response.end(JSON.stringify({ history: rows }));
@@ -57,11 +58,27 @@ function createServer(pool) {
           if (body.length > 65536) throw new Error('Request body is too large');
         }
         const input = JSON.parse(body);
-        const result = calculate(input.left, input.operator, input.right);
+        const scientific = Object.hasOwn(input, 'expression');
+        const angleMode = input.angleMode === undefined ? 'DEG' : input.angleMode;
+        if (angleMode !== 'DEG' && angleMode !== 'RAD') {
+          throw new Error('Angle mode must be DEG or RAD');
+        }
+        let expression;
+        let result;
+        if (scientific) {
+          if (typeof input.expression !== 'string' || input.expression.trim() === '') {
+            throw new Error('Expression must be a non-empty string');
+          }
+          expression = input.expression;
+          result = evaluateExpression(expression, angleMode);
+        } else {
+          result = calculate(input.left, input.operator, input.right);
+          expression = `${input.left} ${input.operator} ${input.right}`;
+        }
         try {
           await pool.query(
-            'INSERT INTO calculation_history (expression, result) VALUES ($1, $2)',
-            [`${input.left} ${input.operator} ${input.right}`, String(result)],
+            'INSERT INTO calculation_history (expression, result, angle_mode) VALUES ($1, $2, $3)',
+            [expression, String(result), angleMode],
           );
         } catch {
           response.writeHead(500, { 'content-type': 'application/json' });
