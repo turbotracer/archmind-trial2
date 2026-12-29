@@ -6,7 +6,3 @@ paths:
   "qa-targets.yml": [qa-backend, qa-frontend, qa-all]
   "README.md": [qa-backend, qa-frontend, qa-all]
 
-oneShotSuites:
-  - qa-backend
-  - qa-frontend
-  - qa-all
