@@ -98,6 +98,14 @@ function CalculatorShell() {
     setDisplay((currentDisplay) => currentDisplay.slice(0, -1));
   }
 
+  function clearCalculation() {
+    setDisplay('0');
+    setStoredValue(null);
+    setOperator(null);
+    setStartNewValue(false);
+    setMessage('');
+  }
+
   const labels = ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '0', '.', '=', '+'];
   const operators = { '+': '+', '−': '-', '×': '*', '÷': '/' };
 
@@ -145,7 +153,13 @@ function CalculatorShell() {
           key: 'backspace',
           'aria-label': 'Backspace',
           onClick: backspace,
-        }, 'Backspace'))),
+        }, 'Backspace'),
+        h('button', {
+          type: 'button',
+          key: 'clear',
+          'aria-label': 'Clear',
+          onClick: clearCalculation,
+        }, 'Clear'))),
     h('aside', { className: 'panel scratch', 'aria-label': 'Scratch pad' },
       h('h2', null, 'Scratch pad'),
       h('p', { className: 'empty' }, 'Canvas input is not enabled yet.')));
