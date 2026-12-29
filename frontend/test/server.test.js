@@ -1,8 +1,19 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const path = require('node:path');
 const { after, before, test } = require('node:test');
 const { createServer } = require('../server');
+
+test('frontend package start command launches its service entrypoint', () => {
+  const packageJson = JSON.parse(readFileSync(path.join(__dirname, '../package.json'), 'utf8'));
+
+  assert.equal(packageJson.scripts.start, 'node server.js');
+
+  const entrypoint = readFileSync(path.join(__dirname, '../server.js'), 'utf8');
+  assert.match(entrypoint, /createServer\(\)\.listen\(/);
+});
 
 const server = createServer();
 let baseUrl;
@@ -19,7 +30,10 @@ test('serves the React entry point with the three calculator panels', async () =
   const html = await response.text();
   assert.equal(response.status, 200);
   assert.match(html, /react@18\.3\.1/);
+  assert.match(html, /<script type="module" src="\/src\/app\.js"><\/script>/);
   const app = await (await fetch(`${baseUrl}/src/app.js`)).text();
+  assert.match(app, /import React from 'react'/);
+  assert.match(app, /import \{ createRoot \} from 'react-dom\/client'/);
   assert.match(app, /Calculation history/);
   assert.match(app, /Basic arithmetic options/);
   assert.match(app, /Scratch pad/);
