@@ -58,3 +58,37 @@ test('calculation history schema accepts and cleans up an isolated row', async (
     await pool.query('DELETE FROM calculation_history WHERE id = $1', [inserted.rows[0].id]);
   }
 });
+
+test('calculation API returns results for each basic arithmetic operation', async () => {
+  const cases = [
+    { left: 8, operator: '+', right: 3, result: 11 },
+    { left: 8, operator: '-', right: 3, result: 5 },
+    { left: 8, operator: '*', right: 3, result: 24 },
+    { left: 8, operator: '/', right: 2, result: 4 },
+  ];
+  for (const { left, operator, right, result } of cases) {
+    const response = await fetch(`${address}/api/calculate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ left, operator, right }),
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { result });
+  }
+});
+
+test('calculation API rejects invalid operands, operators, and division by zero', async () => {
+  for (const input of [
+    { left: '8', operator: '+', right: 3 },
+    { left: 8, operator: '%', right: 3 },
+    { left: 8, operator: '/', right: 0 },
+  ]) {
+    const response = await fetch(`${address}/api/calculate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+    assert.equal(response.status, 400);
+    assert.ok((await response.json()).error);
+  }
+});
