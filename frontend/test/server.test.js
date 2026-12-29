@@ -294,6 +294,7 @@ test('rejected scientific calculations clear stale results and leave history unc
   const storedHistory = [];
   const errors = new Map([
     ['2+', 'Invalid expression syntax'],
+    ['mystery(2)', 'Unsupported function'],
     ['1/0', 'Cannot divide by zero'],
     ['sqrt(-1)', 'Real-number domain error'],
     ['exp(1000)', 'Calculation result is not finite'],
