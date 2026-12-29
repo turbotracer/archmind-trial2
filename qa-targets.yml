@@ -1,5 +1,6 @@
 paths:
   backend/**: [qa-backend]
+  frontend/test/server.test.js: [qa-backend, qa-frontend]
   frontend/**: [qa-frontend]
   README.md: [qa-backend, qa-frontend, qa-all]
   compose.qa.yml: [qa-backend, qa-frontend, qa-all]
