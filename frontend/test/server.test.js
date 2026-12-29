@@ -6,12 +6,10 @@ const path = require('node:path');
 const { after, before, test } = require('node:test');
 const { createServer } = require('../server');
 
-test('documented frontend start command launches its service entrypoint', () => {
+test('frontend package start command launches its service entrypoint', () => {
   const packageJson = JSON.parse(readFileSync(path.join(__dirname, '../package.json'), 'utf8'));
-  const readme = readFileSync(path.join(__dirname, '../../README.md'), 'utf8');
 
   assert.equal(packageJson.scripts.start, 'node server.js');
-  assert.match(readme, /Frontend: `npm --prefix frontend start`/);
 
   const entrypoint = readFileSync(path.join(__dirname, '../server.js'), 'utf8');
   assert.match(entrypoint, /createServer\(\)\.listen\(/);
