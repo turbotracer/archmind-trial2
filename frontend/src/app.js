@@ -14,6 +14,7 @@ function CalculatorShell() {
   const [scientificResult, setScientificResult] = React.useState('');
   const [history, setHistory] = React.useState([]);
   const historyRequestId = React.useRef(0);
+  const scientificRequestId = React.useRef(0);
   const [theme, setTheme] = React.useState('system');
   const [systemDark, setSystemDark] = React.useState(false);
   const themeRef = React.useRef(theme);
@@ -98,12 +99,14 @@ function CalculatorShell() {
   }
 
   function appendExpression(value) {
+    scientificRequestId.current += 1;
     setExpression((current) => `${current}${value}`);
     setScientificResult('');
     setMessage('');
   }
 
   async function submitScientificCalculation() {
+    const requestId = ++scientificRequestId.current;
     setScientificResult('');
     setMessage('Calculating…');
     try {
@@ -116,19 +119,24 @@ function CalculatorShell() {
       if (!response.ok || typeof payload.result !== 'number' || !Number.isFinite(payload.result)) {
         throw new Error(payload.error || 'Calculation failed');
       }
-      setScientificResult(String(payload.result));
-      setMessage('');
+      if (requestId === scientificRequestId.current) {
+        setScientificResult(String(payload.result));
+        setMessage('');
+      }
       try {
         await refreshHistory();
       } catch {
         // A history refresh failure must not turn a successful calculation into an error.
       }
     } catch (error) {
-      setMessage(error.message || 'Unable to calculate. Please try again.');
+      if (requestId === scientificRequestId.current) {
+        setMessage(error.message || 'Unable to calculate. Please try again.');
+      }
     }
   }
 
   function reuseHistory(record) {
+    scientificRequestId.current += 1;
     setExpression(record.expression);
     setAngleMode(record.angle_mode === 'RAD' ? 'RAD' : 'DEG');
     setScientificResult('');
@@ -201,6 +209,7 @@ function CalculatorShell() {
             'aria-label': 'Scientific expression',
             value: expression,
             onChange: (event) => {
+              scientificRequestId.current += 1;
               setExpression(event.target.value);
               setScientificResult('');
               setMessage('');
@@ -211,7 +220,12 @@ function CalculatorShell() {
           h('select', {
             'aria-label': 'Scientific angle mode',
             value: angleMode,
-            onChange: (event) => setAngleMode(event.target.value),
+            onChange: (event) => {
+              scientificRequestId.current += 1;
+              setAngleMode(event.target.value);
+              setScientificResult('');
+              setMessage('');
+            },
           },
           h('option', { value: 'DEG' }, 'DEG'), h('option', { value: 'RAD' }, 'RAD'))),
         h('div', { className: 'scientific-buttons', 'aria-label': 'Scientific operations' },

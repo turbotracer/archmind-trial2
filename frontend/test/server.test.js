@@ -304,6 +304,37 @@ test('rejected scientific calculations show the backend error and no result', as
   assert.match(renderedText(error), /Real-number domain error/);
 });
 
+test('ignores delayed scientific responses after expression or angle mode changes', async () => {
+  const pendingResponses = [];
+  const calculator = await mountCalculator(async (url) => {
+    if (url === '/api/history') return { ok: true, json: async () => ({ history: [] }) };
+    return new Promise((resolve) => pendingResponses.push(resolve));
+  });
+  const expressionInput = () => calculator.find(calculator.tree, (node) =>
+    node.type === 'input' && node.props['aria-label'] === 'Scientific expression');
+  const angleMode = () => calculator.find(calculator.tree, (node) =>
+    node.type === 'select' && node.props['aria-label'] === 'Scientific angle mode');
+  const result = () => calculator.find(calculator.tree, (node) =>
+    node.type === 'output' && node.props['aria-label'] === 'Scientific result');
+  const resolveCalculation = (value) => pendingResponses.shift()({
+    ok: true,
+    json: async () => ({ result: value }),
+  });
+
+  expressionInput().props.onChange({ target: { value: 'sin(30)' } });
+  const modeRequest = calculator.click('Calculate scientific');
+  angleMode().props.onChange({ target: { value: 'RAD' } });
+  resolveCalculation(0.5);
+  await modeRequest;
+  assert.equal(result().children[0], '', 'a response for the previous angle mode is discarded');
+
+  const expressionRequest = calculator.click('Calculate scientific');
+  expressionInput().props.onChange({ target: { value: 'sqrt(16)' } });
+  resolveCalculation(4);
+  await expressionRequest;
+  assert.equal(result().children[0], '', 'a response for the previous expression is discarded');
+});
+
 test('Backspace control removes characters and is a no-op for empty input', async () => {
   const requests = [];
   const calculator = await mountCalculator(async (url, options) => {
