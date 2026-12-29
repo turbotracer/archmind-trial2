@@ -298,10 +298,14 @@ test('Clear resets input and result while preserving history and allowing a fres
   calculator.click('3');
   await calculator.click('=');
   assert.equal(display().children[0], '11');
+  assert.equal(requests.filter((request) => request.url === '/api/calculate').length, 1,
+    'the displayed result exists after exactly one calculation');
   assert.ok(history(), 'successful calculation history is displayed');
 
   calculator.click('Clear');
   assert.equal(display().children[0], '0', 'Clear resets a displayed result');
+  assert.equal(requests.filter((request) => request.url === '/api/calculate').length, 1,
+    'clearing a displayed result does not submit a calculation');
   assert.match(renderedText(history()), /8 \+ 3/);
   assert.match(renderedText(history()), /11/);
 
