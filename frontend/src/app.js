@@ -11,14 +11,19 @@ function CalculatorShell() {
   const [message, setMessage] = React.useState('');
   const [history, setHistory] = React.useState([]);
 
+  async function loadHistory() {
+    const response = await fetch('/api/history');
+    if (!response.ok) throw new Error('History request failed');
+    const payload = await response.json();
+    if (!Array.isArray(payload.history)) throw new Error('Invalid history response');
+    return payload.history;
+  }
+
   React.useEffect(() => {
     let active = true;
-    fetch('/api/history')
-      .then(async (response) => {
-        if (!response.ok) throw new Error('History request failed');
-        const payload = await response.json();
-        if (!Array.isArray(payload.history)) throw new Error('Invalid history response');
-        if (active) setHistory(payload.history);
+    loadHistory()
+      .then((records) => {
+        if (active) setHistory(records);
       })
       .catch(() => {
         if (active) setHistory([]);
@@ -62,6 +67,11 @@ function CalculatorShell() {
       setOperator(null);
       setStartNewValue(true);
       setMessage('');
+      try {
+        setHistory(await loadHistory());
+      } catch {
+        // A history refresh failure must not turn a successful calculation into an error.
+      }
     } catch {
       setMessage('Unable to calculate. Please try again.');
     }

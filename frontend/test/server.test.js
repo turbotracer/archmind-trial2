@@ -146,23 +146,33 @@ test('provides a frontend health response and rejects unknown paths', async () =
 
 test('calculator controls submit operands and display the backend response', async () => {
   const requests = [];
-  const { click, find, tree: initialTree } = await mountCalculator(async (url, options) => {
+  const storedHistory = [{ id: '41', expression: '8 + 3', result: '11' }];
+  const calculator = await mountCalculator(async (url, options) => {
     requests.push({ url, options });
-    return { ok: true, json: async () => (url === '/api/history' ? { history: [] } : { result: 11 }) };
+    return {
+      ok: true,
+      json: async () => (url === '/api/history'
+        ? { history: requests.some((request) => request.url === '/api/calculate') ? storedHistory : [] }
+        : { result: 11 }),
+    };
   });
 
-  click('8');
-  click('+');
-  click('3');
-  await click('=');
+  calculator.click('8');
+  calculator.click('+');
+  calculator.click('3');
+  await calculator.click('=');
 
   const calculationRequest = requests.find((request) => request.url === '/api/calculate');
   assert.ok(calculationRequest);
   assert.equal(calculationRequest.options.method, 'POST');
   assert.deepEqual(JSON.parse(calculationRequest.options.body), { left: 8, operator: '+', right: 3 });
   assert.ok(requests.some((request) => request.url === '/api/history'), 'history is fetched when the calculator mounts');
-  const output = find(initialTree && output, (node) => node.type === 'output');
+  const output = calculator.find(calculator.tree, (node) => node.type === 'output');
   assert.equal(output.children[0], '11');
+  const historyList = calculator.find(calculator.tree, (node) => node.type === 'ol');
+  assert.ok(historyList, 'the stored calculation is shown in history');
+  assert.match(renderedText(historyList), /8 \+ 3/);
+  assert.match(renderedText(historyList), /11/);
 });
 
 test('history fetched on mount renders stored calculations after a page reload', async () => {
