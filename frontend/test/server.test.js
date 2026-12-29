@@ -17,6 +17,16 @@ test('frontend package start command launches its service entrypoint', () => {
   assert.match(entrypoint, /createServer\(\)\.listen\(/);
 });
 
+test('frontend test changes select both backend and frontend QA suites', () => {
+  const targets = readFileSync(path.join(__dirname, '../../qa-targets.yml'), 'utf8');
+  const mapping = targets.match(/^  frontend\/test\/server\.test\.js:\s*\[([^\]]*)\]\s*$/m);
+
+  assert.ok(mapping, 'an explicit QA mapping exists for this test file');
+  const suites = mapping[1].split(',').map((suite) => suite.trim());
+  assert.ok(suites.includes('qa-backend'), 'frontend test changes select qa-backend');
+  assert.ok(suites.includes('qa-frontend'), 'frontend test changes select qa-frontend');
+});
+
 const server = createServer();
 let baseUrl;
 
