@@ -1,0 +1,17 @@
+paths:
+  backend/**: [qa-backend]
+  frontend/**: [qa-frontend]
+  README.md: [qa-backend, qa-frontend, qa-all]
+  compose.qa.yml: [qa-backend, qa-frontend, qa-all]
+  qa-targets.yml: [qa-backend, qa-frontend, qa-all]
+
+suites:
+  qa-backend:
+    compose: compose.qa.yml
+    service: qa-backend
+  qa-frontend:
+    compose: compose.qa.yml
+    service: qa-frontend
+  qa-all:
+    compose: compose.qa.yml
+    service: qa-all
