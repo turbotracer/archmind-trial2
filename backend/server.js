@@ -36,6 +36,19 @@ function createServer(pool) {
       }
       return;
     }
+    if (request.method === 'GET' && pathname === '/api/history') {
+      try {
+        const { rows } = await pool.query(
+          'SELECT id, expression, result, created_at FROM calculation_history ORDER BY created_at DESC, id DESC LIMIT 100',
+        );
+        response.writeHead(200, { 'content-type': 'application/json' });
+        response.end(JSON.stringify({ history: rows }));
+      } catch {
+        response.writeHead(500, { 'content-type': 'application/json' });
+        response.end(JSON.stringify({ error: 'Unable to retrieve calculation history' }));
+      }
+      return;
+    }
     if (request.method === 'POST' && pathname === '/api/calculate') {
       try {
         let body = '';
@@ -45,6 +58,16 @@ function createServer(pool) {
         }
         const input = JSON.parse(body);
         const result = calculate(input.left, input.operator, input.right);
+        try {
+          await pool.query(
+            'INSERT INTO calculation_history (expression, result) VALUES ($1, $2)',
+            [`${input.left} ${input.operator} ${input.right}`, String(result)],
+          );
+        } catch {
+          response.writeHead(500, { 'content-type': 'application/json' });
+          response.end(JSON.stringify({ error: 'Unable to save calculation' }));
+          return;
+        }
         response.writeHead(200, { 'content-type': 'application/json' });
         response.end(JSON.stringify({ result }));
       } catch (error) {

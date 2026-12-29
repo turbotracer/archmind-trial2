@@ -10,7 +10,8 @@ const contentTypes = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascr
 function createServer() {
   return http.createServer((request, response) => {
     const pathname = new URL(request.url, 'http://localhost').pathname;
-    if (request.method === 'POST' && pathname === '/api/calculate') {
+    const apiMethods = { '/api/calculate': 'POST', '/api/history': 'GET' };
+    if (apiMethods[pathname] === request.method) {
       const backend = process.env.BACKEND_URL || 'http://backend:3000';
       const target = new URL(pathname, backend);
       const upstream = http.request(target, {

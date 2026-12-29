@@ -9,6 +9,28 @@ function CalculatorShell() {
   const [operator, setOperator] = React.useState(null);
   const [startNewValue, setStartNewValue] = React.useState(false);
   const [message, setMessage] = React.useState('');
+  const [history, setHistory] = React.useState([]);
+  const historyRequestId = React.useRef(0);
+
+  async function loadHistory() {
+    const response = await fetch('/api/history');
+    if (!response.ok) throw new Error('History request failed');
+    const payload = await response.json();
+    if (!Array.isArray(payload.history)) throw new Error('Invalid history response');
+    return payload.history;
+  }
+
+  function refreshHistory() {
+    const requestId = ++historyRequestId.current;
+    return loadHistory().then((records) => {
+      if (requestId === historyRequestId.current) setHistory(records);
+    });
+  }
+
+  React.useEffect(() => {
+    refreshHistory().catch(() => {});
+    return () => { historyRequestId.current += 1; };
+  }, []);
 
   function enterDigit(label) {
     if (startNewValue) {
@@ -46,6 +68,11 @@ function CalculatorShell() {
       setOperator(null);
       setStartNewValue(true);
       setMessage('');
+      try {
+        await refreshHistory();
+      } catch {
+        // A history refresh failure must not turn a successful calculation into an error.
+      }
     } catch {
       setMessage('Unable to calculate. Please try again.');
     }
@@ -57,7 +84,11 @@ function CalculatorShell() {
   return h('main', { className: 'workspace' },
     h('aside', { className: 'panel history', 'aria-label': 'Calculation history' },
       h('h2', null, 'History'),
-      h('p', { className: 'empty' }, 'Your calculations will appear here.')),
+      history.length
+        ? h('ol', { className: 'history-list' }, ...history.map((record) => h('li', { key: record.id },
+          h('span', null, record.expression),
+          h('strong', null, record.result))))
+        : h('p', { className: 'empty' }, 'Your calculations will appear here.')),
     h('section', { className: 'panel calculator', 'aria-label': 'Calculator' },
       h('h1', null, 'Interactive Calculator'),
       h('output', { className: 'display', 'aria-label': 'Calculator display' }, display),
