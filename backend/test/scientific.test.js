@@ -107,6 +107,7 @@ test('rejected scientific API requests return specific errors and do not create 
   const marker = Date.now() + 1000000;
   const cases = [
     [`2pi+${marker}`, /Add \*/], [`unknown${marker}(2)`, /Unsupported function/],
+    ['2+', /Invalid expression syntax/],
     [`1/(${marker}-${marker})`, /Cannot divide by zero/], [`sqrt(-${marker})`, /Real-number domain error/],
     [`ln(0*${marker})`, /Real-number domain error/], [`asin(2+${marker})`, /Real-number domain error/],
     [`tan(90+${marker}*0)`, /Real-number domain error/], [`exp(1000+${marker}*0)`, /not finite/],
