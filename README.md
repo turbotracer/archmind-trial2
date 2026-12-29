@@ -44,3 +44,18 @@ Errors distinguish invalid syntax, unsupported functions, division by zero,
 real-number domain errors (for example, `sqrt(-1)` or `tan(90)` in DEG), and
 non-finite results. Implicit multiplication errors ask the user to add `*`.
 Rejected calculations do not create history records.
+
+## Calculation API and regression evidence
+
+The `POST /api/calculate` route is handled in `backend/server.js`; the React
+caller in `frontend/src/app.js` sends the expression and angle mode and reads
+the numeric `result` from the response. The route also supports the existing
+basic arithmetic request shape documented above. This route and caller are
+recorded in approved task evidence T-fa645b8e889dc567 (source
+24af424c45450ebc8afb17dda9a74d37357bb0f1).
+
+`backend/test/scientific.test.js` covers scientific API success, history
+retrieval, and rejected requests that must not create history. The success
+assertions check the original expression, numeric result, and saved angle
+mode. `backend/test/database.test.js` covers basic arithmetic API results
+and basic-calculation history retrieval.
