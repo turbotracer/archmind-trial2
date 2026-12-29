@@ -1,0 +1,9 @@
+{
+  "name": "interactive-calculator-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "test": "mkdir -p /archmind-qa/reports && node --test --test-reporter=junit --test-reporter-destination=/archmind-qa/reports/frontend.xml"
+  }
+}

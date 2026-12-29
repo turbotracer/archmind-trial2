@@ -1,0 +1,14 @@
+{
+  "name": "interactive-calculator-backend",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "migrate": "node migrate.js",
+    "test": "mkdir -p /archmind-qa/reports && node --test --test-reporter=junit --test-reporter-destination=/archmind-qa/reports/backend.xml"
+  },
+  "dependencies": {
+    "pg": "8.13.1"
+  }
+}
