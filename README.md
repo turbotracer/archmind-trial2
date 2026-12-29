@@ -36,6 +36,11 @@ Function calls require parentheses. Expressions support integer, decimal, and
 scientific-notation numbers; parentheses; unary signs; `+`, `-`, `*`, `/`, and
 right-associative `^`; and standard precedence (`-2^2` is `-4`). Multiplication
 must be explicit: use `2*pi` or `2*(3+4)`, not `2pi` or `2(3+4)`. Trigonometric
-functions use the selected angle mode, including inverse trig results.
-Invalid syntax, unsupported functions, division by zero, real-domain errors,
-and non-finite results are returned as calculation errors.
+functions use the selected angle mode, including inverse trig results. These
+supported functions, syntax, and angle conventions follow approved decision
+`D-b6201d5c998d15e0`.
+
+Errors distinguish invalid syntax, unsupported functions, division by zero,
+real-number domain errors (for example, `sqrt(-1)` or `tan(90)` in DEG), and
+non-finite results. Implicit multiplication errors ask the user to add `*`.
+Rejected calculations do not create history records.
