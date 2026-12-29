@@ -1,9 +1,23 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const path = require('node:path');
 const { after, before, test } = require('node:test');
 const { createPool, databaseConfig } = require('../database');
 const { createServer } = require('../server');
+
+test('documented backend start command launches its service entrypoint', () => {
+  const packageJson = JSON.parse(readFileSync(path.join(__dirname, '../package.json'), 'utf8'));
+  const readme = readFileSync(path.join(__dirname, '../../README.md'), 'utf8');
+
+  assert.equal(packageJson.scripts.start, 'node index.js');
+  assert.match(readme, /Backend: `npm --prefix backend start`/);
+
+  const entrypoint = readFileSync(path.join(__dirname, '../index.js'), 'utf8');
+  assert.match(entrypoint, /require\(['"]\.\/server['"]\)/);
+  assert.match(entrypoint, /server\.listen\(/);
+});
 
 test('database configuration requires a PostgreSQL URL', () => {
   assert.throws(() => databaseConfig({}), /DATABASE_URL is required/);
