@@ -18,3 +18,24 @@ The frontend loads React and ReactDOM through the import map in `frontend/index.
 Run both one-shot suites with `docker compose -f compose.qa.yml run --rm qa-all`. The backend suite waits for PostgreSQL health and successful migration; the frontend suite tests its server. `qa-targets.yml` maps changed paths to suites. Reports are written inside test containers at `/archmind-qa/reports`; PostgreSQL data is ephemeral.
 
 For application services, use `docker compose -f compose.qa.yml up --build postgres db-migrate backend frontend`.
+
+## Backend calculation API
+
+`POST /api/calculate` continues to accept basic arithmetic requests as
+`{"left": 8, "operator": "+", "right": 3}` and returns `{"result": 11}`.
+Scientific expression requests use `{"expression": "sin(30)", "angleMode": "DEG"}`
+and return the same result shape. `angleMode` is `DEG` or `RAD` and defaults to
+`DEG` when omitted. Successful calculations are written to
+`calculation_history` with the original expression, numeric result, and angle
+mode; rejected requests do not create history records. `GET /api/history`
+returns those stored records, including their `angle_mode`.
+
+The scientific evaluator supports `sin`, `cos`, `tan`, `asin`, `acos`, `atan`,
+`sqrt`, `abs`, `ln`, `log10`, and `exp`, with `pi`/`π` and `e` constants.
+Function calls require parentheses. Expressions support integer, decimal, and
+scientific-notation numbers; parentheses; unary signs; `+`, `-`, `*`, `/`, and
+right-associative `^`; and standard precedence (`-2^2` is `-4`). Multiplication
+must be explicit: use `2*pi` or `2*(3+4)`, not `2pi` or `2(3+4)`. Trigonometric
+functions use the selected angle mode, including inverse trig results.
+Invalid syntax, unsupported functions, division by zero, real-domain errors,
+and non-finite results are returned as calculation errors.
