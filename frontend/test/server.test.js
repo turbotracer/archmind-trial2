@@ -79,21 +79,16 @@ test('keeps the scratch pad reserved without canvas or handwriting interaction',
   assert.doesNotMatch(scratchPanel, /\b(?:on(?:Pointer|Mouse|Touch)\w*|getContext|toDataURL|handwriting|recognition|recognize)\b/i);
 });
 
-test('provides a frontend health response and rejects unknown paths', async () => {
-  assert.equal((await fetch(`${baseUrl}/healthz`)).status, 200);
-  assert.equal((await fetch(`${baseUrl}/missing`)).status, 404);
-});
-
-test('calculator controls submit operands and display the backend response', async () => {
+async function mountCalculator(fetchImpl) {
   const source = readFileSync(path.join(__dirname, '../src/app.js'), 'utf8')
     .replace(/^import .*;\n/gm, '')
     .replace('createRoot(document.getElementById(\'root\')).render(h(CalculatorShell));',
       'globalThis.CalculatorShell = CalculatorShell;');
   const state = [];
+  const effects = [];
   let cursor = 0;
   let tree;
   let component;
-  const requests = [];
   const render = () => {
     cursor = 0;
     tree = component();
@@ -110,17 +105,16 @@ test('calculator controls submit operands and display the backend response', asy
         render();
       }];
     },
-  };
-  const context = {
-    React,
-    fetch: async (url, options) => {
-      requests.push({ url, options });
-      return { ok: true, json: async () => ({ result: 11 }) };
+    useEffect(effect) {
+      effects.push(effect);
     },
   };
+  const context = { React, fetch: fetchImpl };
   runInNewContext(source, context);
   component = context.CalculatorShell;
   render();
+  effects.forEach((effect) => effect());
+  await new Promise((resolve) => setImmediate(resolve));
 
   const find = (node, predicate) => {
     if (!node || typeof node !== 'object') return null;
@@ -136,27 +130,76 @@ test('calculator controls submit operands and display the backend response', asy
     assert.ok(button, `button ${label} is present`);
     return button.props.onClick();
   };
+  return { click, find, get tree() { return tree; } };
+}
+
+function renderedText(node) {
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (!node || typeof node !== 'object') return '';
+  return (node.children || []).map(renderedText).join(' ');
+}
+
+test('provides a frontend health response and rejects unknown paths', async () => {
+  assert.equal((await fetch(`${baseUrl}/healthz`)).status, 200);
+  assert.equal((await fetch(`${baseUrl}/missing`)).status, 404);
+});
+
+test('calculator controls submit operands and display the backend response', async () => {
+  const requests = [];
+  const { click, find, tree: initialTree } = await mountCalculator(async (url, options) => {
+    requests.push({ url, options });
+    return { ok: true, json: async () => (url === '/api/history' ? { history: [] } : { result: 11 }) };
+  });
 
   click('8');
   click('+');
   click('3');
   await click('=');
 
-  assert.equal(requests.length, 1);
-  assert.equal(requests[0].url, '/api/calculate');
-  assert.deepEqual(JSON.parse(requests[0].options.body), { left: 8, operator: '+', right: 3 });
-  const output = find(tree, (node) => node.type === 'output');
+  const calculationRequest = requests.find((request) => request.url === '/api/calculate');
+  assert.ok(calculationRequest);
+  assert.equal(calculationRequest.options.method, 'POST');
+  assert.deepEqual(JSON.parse(calculationRequest.options.body), { left: 8, operator: '+', right: 3 });
+  assert.ok(requests.some((request) => request.url === '/api/history'), 'history is fetched when the calculator mounts');
+  const output = find(initialTree && output, (node) => node.type === 'output');
   assert.equal(output.children[0], '11');
+});
+
+test('history fetched on mount renders stored calculations after a page reload', async () => {
+  const storedHistory = [{ id: '42', expression: '8 + 3', result: '11', created_at: '2025-01-01T00:00:00.000Z' }];
+  const requests = [];
+  const createPage = () => mountCalculator(async (url) => {
+    requests.push(url);
+    return { ok: true, json: async () => ({ history: storedHistory }) };
+  });
+
+  const firstPage = await createPage();
+  const firstList = firstPage.find(firstPage.tree, (node) => node.type === 'ol');
+  assert.ok(firstList);
+  assert.match(renderedText(firstList), /8 \+ 3/);
+  assert.match(renderedText(firstList), /11/);
+
+  // A new component mount models reloading the page: history is requested again from storage.
+  const reloadedPage = await createPage();
+  const reloadedList = reloadedPage.find(reloadedPage.tree, (node) => node.type === 'ol');
+  assert.ok(reloadedList);
+  assert.match(renderedText(reloadedList), /8 \+ 3/);
+  assert.match(renderedText(reloadedList), /11/);
+  assert.deepEqual(requests, ['/api/history', '/api/history']);
 });
 
 test('frontend forwards calculator API requests to the configured backend', async () => {
   let receivedBody = '';
+  const receivedMethods = [];
   const backend = http.createServer((request, response) => {
+    receivedMethods.push(`${request.method} ${request.url}`);
     request.setEncoding('utf8');
     request.on('data', (chunk) => { receivedBody += chunk; });
     request.on('end', () => {
       response.writeHead(200, { 'content-type': 'application/json' });
-      response.end(JSON.stringify({ result: 11 }));
+      response.end(JSON.stringify(request.url === '/api/history'
+        ? { history: [{ id: '42', expression: '8 + 3', result: '11' }] }
+        : { result: 11 }));
     });
   });
   await new Promise((resolve) => backend.listen(0, '127.0.0.1', resolve));
@@ -170,7 +213,13 @@ test('frontend forwards calculator API requests to the configured backend', asyn
     });
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { result: 11 });
+    const historyResponse = await fetch(`${baseUrl}/api/history`);
+    assert.equal(historyResponse.status, 200);
+    assert.deepEqual(await historyResponse.json(), {
+      history: [{ id: '42', expression: '8 + 3', result: '11' }],
+    });
     assert.deepEqual(JSON.parse(receivedBody), { left: 8, operator: '+', right: 3 });
+    assert.deepEqual(receivedMethods, ['POST /api/calculate', 'GET /api/history']);
   } finally {
     if (previousBackendUrl === undefined) delete process.env.BACKEND_URL;
     else process.env.BACKEND_URL = previousBackendUrl;

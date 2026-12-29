@@ -60,20 +60,61 @@ test('calculation history schema accepts and cleans up an isolated row', async (
 });
 
 test('calculation API returns results for each basic arithmetic operation', async () => {
+  const base = Date.now() * 1000;
   const cases = [
-    { left: 8, operator: '+', right: 3, result: 11 },
-    { left: 8, operator: '-', right: 3, result: 5 },
-    { left: 8, operator: '*', right: 3, result: 24 },
-    { left: 8, operator: '/', right: 2, result: 4 },
+    { left: base + 8, operator: '+', right: 3, result: base + 11 },
+    { left: base + 8, operator: '-', right: 3, result: base + 5 },
+    { left: base + 8, operator: '*', right: 3, result: (base + 8) * 3 },
+    { left: base + 8, operator: '/', right: 2, result: (base + 8) / 2 },
   ];
-  for (const { left, operator, right, result } of cases) {
-    const response = await fetch(`${address}/api/calculate`, {
+  try {
+    for (const { left, operator, right, result } of cases) {
+      const response = await fetch(`${address}/api/calculate`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ left, operator, right }),
+      });
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { result });
+    }
+  } finally {
+    await pool.query(
+      'DELETE FROM calculation_history WHERE expression = ANY($1::text[])',
+      [cases.map(({ left, operator, right }) => `${left} ${operator} ${right}`)],
+    );
+  }
+});
+
+test('calculation API persists successful calculations and history retrieval returns the stored record', async () => {
+  const left = Date.now() * 1000 + 29;
+  const expression = `${left} + 13`;
+  let insertedId;
+  try {
+    const calculationResponse = await fetch(`${address}/api/calculate`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ left, operator, right }),
+      body: JSON.stringify({ left, operator: '+', right: 13 }),
     });
-    assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { result });
+    assert.equal(calculationResponse.status, 200);
+    assert.deepEqual(await calculationResponse.json(), { result: left + 13 });
+
+    const stored = await pool.query(
+      'SELECT id, expression, result FROM calculation_history WHERE expression = $1 ORDER BY id DESC LIMIT 1',
+      [expression],
+    );
+    assert.equal(stored.rows.length, 1);
+    insertedId = stored.rows[0].id;
+    assert.equal(stored.rows[0].result, String(left + 13));
+
+    const historyResponse = await fetch(`${address}/api/history`);
+    assert.equal(historyResponse.status, 200);
+    const { history } = await historyResponse.json();
+    assert.ok(history.some((row) => row.id === insertedId && row.expression === expression
+      && row.result === String(left + 13)));
+  } finally {
+    if (insertedId !== undefined) {
+      await pool.query('DELETE FROM calculation_history WHERE id = $1', [insertedId]);
+    }
   }
 });
 

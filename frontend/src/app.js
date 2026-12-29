@@ -9,6 +9,22 @@ function CalculatorShell() {
   const [operator, setOperator] = React.useState(null);
   const [startNewValue, setStartNewValue] = React.useState(false);
   const [message, setMessage] = React.useState('');
+  const [history, setHistory] = React.useState([]);
+
+  React.useEffect(() => {
+    let active = true;
+    fetch('/api/history')
+      .then(async (response) => {
+        if (!response.ok) throw new Error('History request failed');
+        const payload = await response.json();
+        if (!Array.isArray(payload.history)) throw new Error('Invalid history response');
+        if (active) setHistory(payload.history);
+      })
+      .catch(() => {
+        if (active) setHistory([]);
+      });
+    return () => { active = false; };
+  }, []);
 
   function enterDigit(label) {
     if (startNewValue) {
@@ -57,7 +73,11 @@ function CalculatorShell() {
   return h('main', { className: 'workspace' },
     h('aside', { className: 'panel history', 'aria-label': 'Calculation history' },
       h('h2', null, 'History'),
-      h('p', { className: 'empty' }, 'Your calculations will appear here.')),
+      history.length
+        ? h('ol', { className: 'history-list' }, ...history.map((record) => h('li', { key: record.id },
+          h('span', null, record.expression),
+          h('strong', null, record.result))))
+        : h('p', { className: 'empty' }, 'Your calculations will appear here.')),
     h('section', { className: 'panel calculator', 'aria-label': 'Calculator' },
       h('h1', null, 'Interactive Calculator'),
       h('output', { className: 'display', 'aria-label': 'Calculator display' }, display),
