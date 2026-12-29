@@ -213,6 +213,8 @@ test('calculator controls submit operands and display the backend response', asy
 
   calculator.click('8');
   calculator.click('+');
+  calculator.click('4');
+  calculator.click('Backspace');
   calculator.click('3');
   await calculator.click('=');
 
@@ -227,6 +229,34 @@ test('calculator controls submit operands and display the backend response', asy
   assert.ok(historyList, 'the stored calculation is shown in history');
   assert.match(renderedText(historyList), /8 \+ 3/);
   assert.match(renderedText(historyList), /11/);
+});
+
+test('Backspace control removes characters and is a no-op for empty input', async () => {
+  const requests = [];
+  const calculator = await mountCalculator(async (url, options) => {
+    requests.push({ url, options });
+    return { ok: true, json: async () => ({ history: [] }) };
+  });
+  const backspace = calculator.find(calculator.tree, (node) =>
+    node.type === 'button' && node.props['aria-label'] === 'Backspace');
+  const display = () => calculator.find(calculator.tree, (node) => node.type === 'output');
+
+  assert.ok(backspace, 'a visible Backspace control is available');
+  assert.equal(renderedText(backspace), 'Backspace');
+  calculator.click('1');
+  calculator.click('2');
+  calculator.click('3');
+  assert.equal(display().children[0], '123');
+  calculator.click('Backspace');
+  assert.equal(display().children[0], '12');
+  calculator.click('Backspace');
+  assert.equal(display().children[0], '1');
+  calculator.click('Backspace');
+  assert.equal(display().children[0], '');
+  calculator.click('Backspace');
+  assert.equal(display().children[0], '', 'Backspace leaves empty input empty');
+  assert.equal(requests.filter((request) => request.url === '/api/calculate').length, 0,
+    'Backspace does not submit a calculation');
 });
 
 test('history fetched on mount renders stored calculations after a page reload', async () => {
