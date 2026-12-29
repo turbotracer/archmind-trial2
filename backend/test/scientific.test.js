@@ -62,6 +62,7 @@ test('scientific API persists finite successes with expression and mode and retu
   const marker = Date.now() + Math.random();
   const expression = `sin(30)+${marker}`;
   let id;
+  let radId;
   try {
     const response = await postCalculation({ expression, angleMode: 'DEG' });
     assert.equal(response.status, 200);
@@ -84,22 +85,29 @@ test('scientific API persists finite successes with expression and mode and retu
     assert.ok(history.some((row) => row.id === id && row.expression === expression
       && Number(row.result) === result && row.angle_mode === 'DEG'));
 
-    const radExpression = 'sin(pi/6)';
+    const radExpression = `sin(pi/6)+${marker}`;
     const radResponse = await postCalculation({ expression: radExpression, angleMode: 'RAD' });
     assert.equal(radResponse.status, 200);
-    assert.ok(Math.abs((await radResponse.json()).result - 0.5) < 1e-10);
+    const radResult = (await radResponse.json()).result;
+    assert.ok(Math.abs(radResult - (marker + 0.5)) < 1e-8);
     const radStored = await pool.query(
-      'SELECT id, angle_mode FROM calculation_history WHERE expression = $1 ORDER BY id DESC LIMIT 1',
+      'SELECT id, expression, result, angle_mode FROM calculation_history WHERE expression = $1 ORDER BY id DESC LIMIT 1',
       [radExpression],
     );
+    assert.equal(radStored.rows.length, 1);
+    radId = radStored.rows[0].id;
+    assert.equal(radStored.rows[0].expression, radExpression);
+    assert.equal(Number(radStored.rows[0].result), radResult);
     assert.equal(radStored.rows[0].angle_mode, 'RAD');
-    try {
-      await pool.query('DELETE FROM calculation_history WHERE id = $1', [radStored.rows[0].id]);
-    } finally {
-      await pool.query('DELETE FROM calculation_history WHERE id = $1', [radStored.rows[0].id]);
-    }
+
+    const radHistoryResponse = await fetch(`${address}/api/history`);
+    assert.equal(radHistoryResponse.status, 200);
+    const { history: radHistory } = await radHistoryResponse.json();
+    assert.ok(radHistory.some((row) => row.id === radId && row.expression === radExpression
+      && Number(row.result) === radResult && row.angle_mode === 'RAD'));
   } finally {
     if (id !== undefined) await pool.query('DELETE FROM calculation_history WHERE id = $1', [id]);
+    if (radId !== undefined) await pool.query('DELETE FROM calculation_history WHERE id = $1', [radId]);
   }
 });
 
