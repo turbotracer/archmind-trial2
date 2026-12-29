@@ -239,13 +239,16 @@ test('calculator controls submit operands and display the backend response', asy
   assert.match(renderedText(historyList), /11/);
 });
 
-test('scientific controls submit an expression and display the backend result', async () => {
+test('scientific controls display a successful result and clear it after a rejected calculation', async () => {
   const requests = [];
   const calculator = await mountCalculator(async (url, options) => {
     requests.push({ url, options });
-    return url === '/api/history'
-      ? { ok: true, json: async () => ({ history: [] }) }
-      : { ok: true, json: async () => ({ result: 0.5 }) };
+    if (url === '/api/history') return { ok: true, json: async () => ({ history: [] }) };
+    const { expression } = JSON.parse(options.body);
+    if (expression === 'sqrt(-1)') {
+      return { ok: false, json: async () => ({ error: 'Real-number domain error' }) };
+    }
+    return { ok: true, json: async () => ({ result: 0.5 }) };
   });
   const expressionInput = () => calculator.find(calculator.tree, (node) =>
     node.type === 'input' && node.props['aria-label'] === 'Scientific expression');
@@ -263,8 +266,18 @@ test('scientific controls submit an expression and display the backend result', 
   const request = requests.find((entry) => entry.url === '/api/calculate');
   assert.equal(request.options.method, 'POST');
   assert.deepEqual(JSON.parse(request.options.body), { expression: 'sin(pi/6)', angleMode: 'RAD' });
-  const result = calculator.find(calculator.tree, (node) => node.props['aria-label'] === 'Scientific result');
-  assert.equal(result.children[0], '0.5');
+  const result = () => calculator.find(calculator.tree, (node) => node.props['aria-label'] === 'Scientific result');
+  assert.equal(result().children[0], '0.5', 'a successful scientific calculation displays its result');
+
+  expressionInput().props.onChange({ target: { value: 'sqrt(-1)' } });
+  await calculator.click('Calculate scientific');
+
+  const calculationRequests = requests.filter((entry) => entry.url === '/api/calculate');
+  assert.equal(calculationRequests.length, 2, 'both scientific submissions use the calculate endpoint');
+  assert.deepEqual(JSON.parse(calculationRequests[1].options.body), { expression: 'sqrt(-1)', angleMode: 'RAD' });
+  assert.equal(result().children[0], '', 'the rejected calculation does not leave a stale successful result');
+  const error = calculator.find(calculator.tree, (node) => node.props.role === 'status');
+  assert.match(renderedText(error), /Real-number domain error/);
 });
 
 test('reusing scientific history restores its expression and saved angle mode', async () => {
