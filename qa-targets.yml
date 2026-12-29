@@ -1,0 +1,12 @@
+paths:
+  "backend/**": [qa-backend, qa-all]
+  "frontend/**": [qa-frontend, qa-all]
+  "docker-compose.yml": [qa-backend, qa-frontend, qa-all]
+  "compose.qa.yml": [qa-backend, qa-frontend, qa-all]
+  "qa-targets.yml": [qa-backend, qa-frontend, qa-all]
+  "README.md": [qa-backend, qa-frontend, qa-all]
+
+oneShotSuites:
+  - qa-backend
+  - qa-frontend
+  - qa-all

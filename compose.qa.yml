@@ -1,0 +1,36 @@
+services:
+  qa-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: calculator
+      POSTGRES_HOST_AUTH_METHOD: trust
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d calculator"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  qa-backend:
+    build: ./backend
+    environment:
+      PGHOST: qa-db
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGDATABASE: calculator
+    depends_on:
+      qa-db:
+        condition: service_healthy
+    command: ["sh", "-ec", "mkdir -p /archmind-qa/reports; npm test -- --test-reporter=junit > /archmind-qa/reports/backend-junit.xml"]
+
+  qa-frontend:
+    build: ./frontend
+    command: ["sh", "-ec", "mkdir -p /archmind-qa/reports; npm test -- --test-reporter=junit > /archmind-qa/reports/frontend-junit.xml; npm run build"]
+
+  qa-all:
+    image: alpine:3.20
+    depends_on:
+      qa-backend:
+        condition: service_completed_successfully
+      qa-frontend:
+        condition: service_completed_successfully
+    command: ["/bin/sh", "-c", "echo All calculator QA suites passed"]
